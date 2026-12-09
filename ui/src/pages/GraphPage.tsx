@@ -1,23 +1,43 @@
 import { useEffect, useRef, useState } from "react";
 import cytoscape, { type Core } from "cytoscape";
+import fcose from "cytoscape-fcose";
 import { api, type Filters, type ProjectStat } from "../api";
 import FilterBar from "../components/FilterBar";
 import DigestPanel from "../components/DigestPanel";
 import GraphLegend from "../components/GraphLegend";
-import { toElements, fileElementsFor } from "../lib/graphElements";
+import { toElements, fileElementsFor, pruneTopics } from "../lib/graphElements";
+import { shortPath } from "../lib/format";
 
-const STYLE: cytoscape.StylesheetJson = [
-  { selector: "node", style: { label: "data(label)", "font-size": 9, color: "#9aa3b2", "text-wrap": "ellipsis", "text-max-width": "120px", "text-valign": "bottom", "text-margin-y": 4, width: "data(size)", height: "data(size)" } },
-  { selector: "node.session", style: { "background-color": "data(color)", "border-width": 1, "border-color": "#0f1115" } },
-  { selector: "node.topic", style: { "background-color": "#e6e8ee", shape: "round-rectangle", "font-size": 11, color: "#e6e8ee", "text-valign": "center", "text-halign": "center", "text-max-width": "90px", "text-wrap": "ellipsis", "font-weight": "bold" } },
-  { selector: "node.project", style: { "background-color": "data(color)", shape: "diamond", opacity: 0.85 } },
-  { selector: "node.file", style: { "background-color": "#9aa3b2", shape: "rectangle" } },
-  { selector: "edge", style: { width: 1, "line-color": "#2c313c", "curve-style": "haystack", "haystack-radius": 0.3 } },
-  { selector: "edge.in_project", style: { "line-color": "#22262f", "line-style": "dashed" } },
-  { selector: "edge.touched", style: { "line-color": "#6b7280" } },
-  { selector: "node:selected", style: { "border-width": 3, "border-color": "#7c9cff" } },
-  { selector: ".faded", style: { opacity: 0.15 } },
-];
+cytoscape.use(fcose);
+
+// fcose is a spectral + force layout: an order of magnitude faster than cose on ~500 nodes.
+const LAYOUT = { name: "fcose", quality: "default", animate: false, randomize: true, packComponents: true,
+  nodeRepulsion: 4500, idealEdgeLength: 45, edgeElasticity: 0.45, gravity: 0.25, gravityRange: 1.6, numIter: 2500, nodeSeparation: 40, tile: true } as const;
+
+function graphStyle(): cytoscape.StylesheetJson {
+  const v = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const edge = v("--graph-edge"), topic = v("--graph-topic"), label = v("--graph-label"), bg = v("--panel"), accent = v("--accent");
+  return [
+    { selector: "node", style: { label: "data(label)", "font-family": "Manrope Variable, sans-serif", "font-size": 10, color: label,
+      "text-wrap": "ellipsis", "text-max-width": "150px", "text-valign": "bottom", "text-margin-y": 5,
+      "min-zoomed-font-size": 9, width: "data(size)", height: "data(size)" } },
+    { selector: "node.session", style: { "background-color": "data(color)", "border-width": 2, "border-color": bg } },
+    // Topics are the anchors that link sessions together; they keep their labels at every zoom level.
+    { selector: "node.topic", style: { "background-color": topic, shape: "round-rectangle", width: "label", height: 22, padding: "6px",
+      "font-size": "mapData(size, 16, 56, 11, 19)", "font-weight": 650, color: bg, "text-valign": "center", "text-halign": "center",
+      "text-max-width": "200px", "min-zoomed-font-size": 0, "text-margin-y": 0 } },
+    { selector: "node.project", style: { "background-color": "data(color)", shape: "diamond", "font-size": 12, "font-weight": 650,
+      color: "data(color)", "min-zoomed-font-size": 5 } },
+    { selector: "node.file", style: { "background-color": label, shape: "rectangle", "min-zoomed-font-size": 0 } },
+    { selector: "edge", style: { width: 1, "line-color": edge, "curve-style": "haystack", "haystack-radius": 0.3, opacity: 0.7 } },
+    { selector: "edge.in_project", style: { "line-style": "dashed", opacity: 0.45 } },
+    { selector: "edge.touched", style: { "line-color": label, opacity: 0.6 } },
+    { selector: ".hl", style: { "min-zoomed-font-size": 0, "z-index": 10 } },
+    { selector: "edge.hl", style: { "line-color": accent, opacity: 1, width: 1.5 } },
+    { selector: "node:selected", style: { "border-width": 3, "border-color": accent } },
+    { selector: ".faded", style: { opacity: 0.07, "text-opacity": 0 } },
+  ];
+}
 
 export default function GraphPage() {
   const ref = useRef<HTMLDivElement>(null);
@@ -25,22 +45,37 @@ export default function GraphPage() {
   const [filters, setFilters] = useState<Filters>({});
   const [projects, setProjects] = useState<ProjectStat[]>([]);
   const [showProjects, setShowProjects] = useState(true);
+  const [minTopic, setMinTopic] = useState(2);
   const [selected, setSelected] = useState<string | null>(null);
-  const [count, setCount] = useState({ nodes: 0, edges: 0 });
+  const [count, setCount] = useState({ sessions: 0, topics: 0 });
+  const [loading, setLoading] = useState(true);
   const [empty, setEmpty] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const expanded = useRef(new Set<string>());
+  const focused = useRef(false); // a topic was clicked: keep its neighbourhood lit until the background is clicked
   const reqId = useRef(0);
 
   useEffect(() => { api.projects().then(setProjects).catch(() => {}); }, []);
 
   useEffect(() => {
     if (!ref.current) return;
-    const cy = cytoscape({ container: ref.current, style: STYLE, wheelSensitivity: 0.2 });
+    const cy = cytoscape({ container: ref.current, style: graphStyle(), wheelSensitivity: 0.25, textureOnViewport: true, minZoom: 0.05, maxZoom: 3 });
     cyRef.current = cy;
+    const light = (n: cytoscape.NodeSingular) => {
+      cy.elements().addClass("faded").removeClass("hl");
+      n.closedNeighborhood().removeClass("faded").addClass("hl");
+    };
+    const clear = () => cy.elements().removeClass("faded hl");
+    cy.on("mouseover", "node", ev => { if (!focused.current) light(ev.target); });
+    cy.on("mouseout", "node", () => { if (!focused.current) clear(); });
+    // Leaving the canvas straight off a node fires no node mouseout, so clear here too.
+    const onLeave = () => { if (!focused.current) clear(); };
+    ref.current.addEventListener("mouseleave", onLeave);
     cy.on("tap", "node.session", async (ev) => {
       const id = ev.target.id();
       setSelected(id);
+      // Wait for the panel to open and the canvas to resize, then glide the session to the middle.
+      setTimeout(() => cy.animate({ center: { eles: ev.target } }, { duration: 350 }), 60);
       if (expanded.current.has(id)) {
         cy.remove(cy.$(`edge[source = "${id}"].touched`).connectedNodes(".file").filter(n => n.connectedEdges().length <= 1));
         cy.remove(cy.$(`edge[source = "${id}"].touched`));
@@ -49,58 +84,85 @@ export default function GraphPage() {
       }
       try {
         const d = await api.session(id);
-        cy.add(fileElementsFor(d));
+        const added = cy.add(fileElementsFor(d));
         expanded.current.add(id);
-        cy.layout({ name: "cose", animate: true, animationDuration: 400, fit: false, randomize: false } as any).run();
+        // Fan the new file nodes out in a ring around their session; the rest of the map stays put.
+        const c = ev.target.position(), files = added.nodes(), r = 60 + files.length * 6;
+        files.forEach((n, i) => {
+          const a = (2 * Math.PI * i) / files.length - Math.PI / 2;
+          n.position({ ...c });
+          n.animate({ position: { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) } }, { duration: 300 });
+        });
       } catch (e: any) {
         setErr(e.message);
       }
     });
-    cy.on("tap", "node.topic", (ev) => { const n = ev.target; cy.elements().addClass("faded"); n.closedNeighborhood().removeClass("faded"); });
-    cy.on("tap", (ev) => { if (ev.target === cy) { cy.elements().removeClass("faded"); } });
-    return () => { cy.destroy(); cyRef.current = null; };
+    cy.on("tap", "node.topic", (ev) => { focused.current = true; light(ev.target); });
+    cy.on("tap", (ev) => { if (ev.target === cy) { focused.current = false; clear(); } });
+    // Re-read colours when the theme toggles.
+    const mo = new MutationObserver(() => cy.style(graphStyle()));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    const el = ref.current;
+    // The canvas narrows when the session panel opens; tell cytoscape so it doesn't stretch the drawing.
+    const ro = new ResizeObserver(() => cy.resize());
+    ro.observe(el);
+    return () => { mo.disconnect(); ro.disconnect(); el.removeEventListener("mouseleave", onLeave); cy.destroy(); cyRef.current = null; };
   }, []);
 
   useEffect(() => {
     const cy = cyRef.current; if (!cy) return;
     const id = ++reqId.current;
-    setErr(null);
+    setErr(null); setLoading(true);
     api.graph(filters).then(g => {
       if (id !== reqId.current) return;
-      const nodes = showProjects ? g.nodes : g.nodes.filter(n => n.type !== "project");
-      const edges = showProjects ? g.edges : g.edges.filter(e => e.kind !== "in_project");
-      expanded.current.clear();
+      let { nodes, edges } = pruneTopics(g.nodes, g.edges, minTopic);
+      if (!showProjects) { nodes = nodes.filter(n => n.type !== "project"); edges = edges.filter(e => e.kind !== "in_project"); }
+      nodes = nodes.map(n => n.type === "project" ? { ...n, label: shortPath(n.label) } : n);
+      expanded.current.clear(); focused.current = false;
       cy.elements().remove();
       cy.add(toElements(nodes, edges));
-      setCount({ nodes: nodes.length, edges: edges.length });
+      setCount({ sessions: nodes.filter(n => n.type === "session").length, topics: nodes.filter(n => n.type === "topic").length });
       setEmpty(nodes.length === 0);
-      cy.layout({ name: "cose", animate: false, nodeRepulsion: () => 8000, idealEdgeLength: () => 60, gravity: 0.6, numIter: 800 } as any).run();
-      cy.fit(undefined, 30);
-    }).catch(e => { if (id === reqId.current) setErr(e.message); });
-  }, [filters, showProjects]);
+      // Yield one frame so the "Arranging…" overlay paints before the (synchronous) layout runs.
+      setTimeout(() => {
+        if (id !== reqId.current) return;
+        cy.layout(LAYOUT as any).run();
+        cy.fit(undefined, 24);
+        setLoading(false);
+      }, 30);
+    }).catch(e => { if (id === reqId.current) { setErr(e.message); setLoading(false); } });
+  }, [filters, showProjects, minTopic]);
 
   return (
-    <div style={{ display: "grid", gridTemplateRows: "auto auto 1fr", height: "calc(100vh - 90px)", gap: 8 }}>
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <h2 style={{ margin: 0 }}>Graph</h2>
-        <div className="row">
-          <label className="muted" style={{ fontSize: 13 }}><input type="checkbox" checked={showProjects} onChange={e => setShowProjects(e.target.checked)} /> project nodes</label>
-          <button className="btn" onClick={() => { cyRef.current?.layout({ name: "cose", animate: true } as any).run(); cyRef.current?.fit(undefined, 30); }}>Re-layout</button>
-          <span className="muted" style={{ fontSize: 13 }}>{count.nodes} nodes · {count.edges} edges</span>
+    <div style={{ display: "grid", gridTemplateRows: "auto auto 1fr", height: "calc(100vh - 100px)", gap: 10 }}>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-end" }}>
+        <div>
+          <h2 className="page-title">Graph</h2>
+          <p className="page-lede" style={{ margin: 0 }}>{count.sessions} sessions linked through {count.topics} shared topics. Hover to trace links, click a topic to focus it.</p>
+        </div>
+        <div className="graph-tools">
+          <label>Topics shared by
+            <select className="input" style={{ marginLeft: 6 }} value={minTopic} onChange={e => setMinTopic(Number(e.target.value))}>
+              <option value={1}>any session</option><option value={2}>2+ sessions</option><option value={3}>3+ sessions</option><option value={5}>5+ sessions</option>
+            </select>
+          </label>
+          <label><input type="checkbox" checked={showProjects} onChange={e => setShowProjects(e.target.checked)} /> Projects</label>
+          <button className="btn" onClick={() => { const cy = cyRef.current; if (cy) { cy.layout(LAYOUT as any).run(); cy.fit(undefined, 24); } }}>Re-arrange</button>
         </div>
       </div>
       <div><FilterBar value={filters} onChange={setFilters} projects={projects} /><GraphLegend />
-        {err && <p className="muted">Error: {err}</p>}</div>
-      <div style={{ display: "grid", gridTemplateColumns: selected ? "1fr 400px" : "1fr", gap: 12, minHeight: 0 }}>
-        <div className="card" style={{ position: "relative", padding: 0, minHeight: 0 }}>
+        {err && <p className="muted">Couldn't load the graph: {err}</p>}</div>
+      <div style={{ display: "grid", gridTemplateColumns: selected ? "1fr 420px" : "1fr", gap: 14, minHeight: 0 }}>
+        <div className="card graph-wrap">
           <div ref={ref} style={{ position: "absolute", inset: 0 }} />
-          {empty && <div className="empty" style={{ position: "absolute", inset: 0 }}><p>Nothing to draw yet.</p><p>Digested sessions carry topics — run <code>totalrecall backfill</code> or clear the filters.</p></div>}
+          {loading && !empty && <div className="graph-overlay">Arranging the map…</div>}
+          {empty && <div className="empty" style={{ position: "absolute", inset: 0 }}><p>Nothing to draw yet.</p><p>Digested sessions carry topics. Run <code>totalrecall backfill</code> or clear the filters.</p></div>}
         </div>
         <DigestPanel sessionId={selected} onClose={() => setSelected(null)} onNavigate={id => { setSelected(id); cyRef.current?.$id(id).select(); }}
           onTopic={t => {
             const cy = cyRef.current; if (!cy) return;
             const n = cy.$id("topic:" + t);
-            if (n.nonempty()) { cy.elements().addClass("faded"); n.closedNeighborhood().removeClass("faded"); }
+            if (n.nonempty()) { focused.current = true; cy.elements().addClass("faded").removeClass("hl"); n.closedNeighborhood().removeClass("faded").addClass("hl"); }
           }} />
       </div>
     </div>

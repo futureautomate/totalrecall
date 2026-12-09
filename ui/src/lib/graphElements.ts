@@ -1,10 +1,23 @@
 import type { ElementDefinition } from "cytoscape";
 import type { GraphNode, GraphEdge, SessionDetail } from "../api";
 
-const PALETTE = ["#7c9cff", "#3ddc97", "#ffb454", "#ff6b6b", "#c084fc", "#22d3ee", "#f472b6", "#a3e635", "#fb923c", "#38bdf8"];
+// Mid-saturation hues that read on both the night-blue and the light background.
+const PALETTE = ["#6f9bff", "#4fd1a5", "#e8a33d", "#ef6f7b", "#a98bff", "#3fc3d9", "#e27fc0", "#9ccf4a", "#f08a4b", "#5bb4f0"];
 export function colorForProject(project: string): string {
   let h = 0; for (const ch of project) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return PALETTE[h % PALETTE.length];
+}
+
+/** Drop topics linked to fewer than `minSessions` sessions (and their edges). Most topics are one-offs that add clutter, not links. */
+export function pruneTopics(nodes: GraphNode[], edges: GraphEdge[], minSessions: number): { nodes: GraphNode[]; edges: GraphEdge[] } {
+  if (minSessions <= 1) return { nodes, edges };
+  const uses = new Map<string, number>();
+  for (const e of edges) if (e.kind === "about") uses.set(e.target, (uses.get(e.target) ?? 0) + 1);
+  const keep = (id: string) => (uses.get(id) ?? 0) >= minSessions;
+  return {
+    nodes: nodes.filter(n => n.type !== "topic" || keep(n.id)),
+    edges: edges.filter(e => e.kind !== "about" || keep(e.target)),
+  };
 }
 
 export function toElements(nodes: GraphNode[], edges: GraphEdge[]): ElementDefinition[] {
@@ -14,7 +27,7 @@ export function toElements(nodes: GraphNode[], edges: GraphEdge[]): ElementDefin
     const size = n.type === "session" ? 14 + Math.min(40, Math.log2(1 + (n.messageCount ?? 1)) * 4)
       : n.type === "topic" ? 16 + Math.min(40, (degree.get(n.id) ?? 0) * 3) : 22;
     return { data: { id: n.id, label: n.label, size, project: n.project, outcome: n.outcome, startedAt: n.startedAt,
-      color: n.type === "session" && n.project ? colorForProject(n.project) : n.type === "project" ? colorForProject(n.label) : undefined },
+      color: n.type === "session" && n.project ? colorForProject(n.project) : n.type === "project" ? colorForProject(n.id.replace(/^project:/, "")) : undefined },
       classes: n.type };
   });
   for (const e of edges) els.push({ data: { id: `${e.source}->${e.target}`, source: e.source, target: e.target }, classes: e.kind });

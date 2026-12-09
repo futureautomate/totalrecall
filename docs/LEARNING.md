@@ -124,6 +124,18 @@ list (already fetched for the digest panel) into Cytoscape nodes/edges
 and merges them into the running graph, so the cost of exploring files
 is paid per click, not per page load.
 
+Layout cost is the other half. Force-directed layouts are roughly
+quadratic in node count, and most digest topics are one-offs: in a
+122-session index, 313 of 430 topics belonged to a single session. Those
+nodes connect nothing, but they tripled the node count. The Graph page
+therefore prunes topics below a "shared by N sessions" threshold
+(`pruneTopics` in `ui/src/lib/graphElements.ts`, default 2) and uses the
+`fcose` layout (spectral placement, then a short force pass) instead of
+plain `cose`. On that index, layout time dropped from about 5.2 s to
+0.24 s. Because the layout runs synchronously on the main thread, the page
+also yields one frame first so the "Arranging the map…" overlay paints
+before the work starts.
+
 ---
 
 Chapters on the SessionEnd hook mechanics and Neo4j/Cypher exploration
