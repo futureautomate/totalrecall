@@ -17,6 +17,7 @@ const LAYOUT = { name: "fcose", quality: "default", animate: false, randomize: t
 function graphStyle(): cytoscape.StylesheetJson {
   const v = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const edge = v("--graph-edge"), topic = v("--graph-topic"), label = v("--graph-label"), bg = v("--panel"), accent = v("--accent");
+  const fade = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 0.25;
   return [
     { selector: "node", style: { label: "data(label)", "font-family": "Manrope Variable, sans-serif", "font-size": 10, color: label,
       "text-wrap": "ellipsis", "text-max-width": "150px", "text-valign": "bottom", "text-margin-y": 5,
@@ -32,10 +33,13 @@ function graphStyle(): cytoscape.StylesheetJson {
     { selector: "edge", style: { width: 1, "line-color": edge, "curve-style": "haystack", "haystack-radius": 0.3, opacity: 0.7 } },
     { selector: "edge.in_project", style: { "line-style": "dashed", opacity: 0.45 } },
     { selector: "edge.touched", style: { "line-color": label, opacity: 0.6 } },
-    { selector: ".hl", style: { "min-zoomed-font-size": 0, "z-index": 10 } },
-    { selector: "edge.hl", style: { "line-color": accent, opacity: 1, width: 1.5 } },
+    // Hover and focus both lift a neighbourhood (labels on, amber links); only focus (a clicked topic) dims the rest.
+    { selector: ".hover, .hl", style: { "min-zoomed-font-size": 0, "z-index": 10 } },
+    { selector: "edge.hover, edge.hl", style: { "line-color": accent, opacity: 1, width: 1.5 } },
     { selector: "node:selected", style: { "border-width": 3, "border-color": accent } },
-    { selector: ".faded", style: { opacity: 0.07, "text-opacity": 0 } },
+    { selector: ".faded", style: { opacity: 0.2, "text-opacity": 0 } },
+    // Ease opacity changes so focusing a topic fades the map rather than cutting it.
+    { selector: "node, edge", style: { "transition-property": "opacity, text-opacity", "transition-duration": fade } as any },
   ];
 }
 
@@ -66,10 +70,17 @@ export default function GraphPage() {
       n.closedNeighborhood().removeClass("faded").addClass("hl");
     };
     const clear = () => cy.elements().removeClass("faded hl");
-    cy.on("mouseover", "node", ev => { if (!focused.current) light(ev.target); });
-    cy.on("mouseout", "node", () => { if (!focused.current) clear(); });
+    // Hover only lifts the node's own links (nothing else changes), after a short pause so
+    // sweeping the cursor across the map doesn't flicker.
+    let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+    const unhover = () => { clearTimeout(hoverTimer); cy.elements(".hover").removeClass("hover"); };
+    cy.on("mouseover", "node", ev => {
+      unhover();
+      hoverTimer = setTimeout(() => ev.target.closedNeighborhood().addClass("hover"), 120);
+    });
+    cy.on("mouseout", "node", unhover);
     // Leaving the canvas straight off a node fires no node mouseout, so clear here too.
-    const onLeave = () => { if (!focused.current) clear(); };
+    const onLeave = unhover;
     ref.current.addEventListener("mouseleave", onLeave);
     cy.on("tap", "node.session", async (ev) => {
       const id = ev.target.id();
