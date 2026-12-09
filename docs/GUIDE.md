@@ -67,10 +67,13 @@ Three pages, reachable from the nav bar:
   topics, files touched, related sessions. Raw transcript text isn't
   loaded until you click "Search raw transcript" inside a session — the
   rest of the UI runs off the digest, not the full transcript.
-- **Graph** — sessions clustered around the topics they touch, colored by
-  project. Toggle project nodes on/off, click a session to expand the
-  files it edited (click again to collapse), click a topic to highlight
-  its neighborhood, "Re-layout" to re-run the layout.
+- **Graph** — sessions clustered around the topics they share, colored by
+  project. By default only topics shared by 2+ sessions are drawn (one-off
+  topics link nothing and slow the layout); change it with "Topics shared
+  by". Hover a node to trace its links, click a topic to keep its
+  neighborhood lit (click the background to clear), click a session to
+  fan out the files it edited and open its digest (click again to
+  collapse). Toggle project nodes on/off; "Re-arrange" re-runs the layout.
 - **Projects** — every indexed project with a digest-coverage bar and top
   topics; click a project to jump to Sessions pre-filtered to it.
 

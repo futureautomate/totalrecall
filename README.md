@@ -90,9 +90,9 @@ pages:
 - **Sessions** — search and browse, with filters (project, outcome, date
   range) and a digest panel (summary, decisions, topics, files, related
   sessions). Raw transcript excerpts are fetched on demand, not preloaded.
-- **Graph** — sessions clustered around the topics they touch, colored by
-  project, with a project-node toggle. Click a session to expand the files
-  it edited; click a topic to highlight its neighborhood.
+- **Graph** — sessions clustered around the topics they share, colored by
+  project. Hover to trace links, click a topic to highlight its
+  neighborhood, click a session to fan out the files it edited.
 - **Projects** — a table of every indexed project with a digest-coverage
   bar and top topics; clicking a project filters the Sessions page.
 

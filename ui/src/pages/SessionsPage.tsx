@@ -51,18 +51,19 @@ export default function SessionsPage() {
   const emptyDb = !loading && !dq && !filters.project && !filters.outcome && !filters.from && !filters.to && total === 0;
   return (
     <div>
-      <h2 style={{ marginTop: 0 }}>Sessions</h2>
-      <input className="input" placeholder="Search digests, decisions, topics…" value={q} onChange={e => setQ(e.target.value)} style={{ marginBottom: 12 }} />
+      <h2 className="page-title">Sessions</h2>
+      <p className="page-lede">Every Claude Code session on this machine, summarised. Search what was built, decided or fixed.</p>
+      <input className="input search" placeholder="Search past sessions: a bug, a decision, a library…" value={q} onChange={e => setQ(e.target.value)} style={{ marginBottom: 12 }} />
       <FilterBar value={filters} onChange={setFilters} projects={projects} />
       {err && <p className="muted">Error: {err}</p>}
       {emptyDb ? (
         <div className="empty"><p>No sessions indexed yet.</p><p>Run <code>totalrecall backfill</code> to index your Claude Code history, then refresh.</p></div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: selected ? "1fr 420px" : "1fr", gap: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: selected ? "minmax(0, 1fr) 440px" : "1fr", gap: 16 }}>
           <div>
             <p className="muted" style={{ fontSize: 13 }}>
               {loading ? "Loading…" : rows.length < total
-                ? `showing ${rows.length} of ${total}${dq ? " matching" : ""}`
+                ? `Showing ${rows.length} of ${total}${dq ? " matching" : ""}`
                 : `${total} session${total === 1 ? "" : "s"}${dq ? " matching" : ""}`}
             </p>
             <SessionList rows={rows} selected={selected} onSelect={setSelected} />

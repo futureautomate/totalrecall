@@ -9,10 +9,11 @@ export default function StatusBar() {
   const pct = s.sessions ? Math.round((s.digested / s.sessions) * 100) : 0;
   return (
     <footer className="status">
-      <span>{s.sessions} sessions · {s.projects} projects</span>
-      <span>{pct}% digested</span>
-      {s.pending + s.failed > 0 && <span>{s.pending + s.failed} pending → run <code>totalrecall digest-pending</code></span>}
-      <span style={{ marginLeft: "auto" }} title={s.dbPath}>db: {s.dbPath}</span>
+      <span><strong>{s.sessions}</strong> sessions remembered</span>
+      <span><strong>{s.projects}</strong> projects</span>
+      <span><strong>{pct}%</strong> summarised</span>
+      {s.pending + s.failed > 0 && <span>{s.pending + s.failed} waiting. Run <code>totalrecall digest-pending</code></span>}
+      <span style={{ marginLeft: "auto" }} title={s.dbPath}>{s.dbPath}</span>
     </footer>
   );
 }

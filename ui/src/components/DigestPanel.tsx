@@ -15,23 +15,24 @@ export default function DigestPanel({ sessionId, onClose, onNavigate, onTopic }:
   }, [sessionId]);
   if (!sessionId) return null;
   return (
-    <aside className="card" style={{ position: "sticky", top: 0, maxHeight: "calc(100vh - 80px)", overflow: "auto" }}>
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <strong>{d?.digestTitle ?? d?.aiTitle ?? sessionId}</strong>
-        <button className="btn" onClick={onClose}>✕</button>
+    <aside className="card digest" style={{ position: "sticky", top: 0, maxHeight: "calc(100vh - 100px)", overflow: "auto", padding: 20 }}>
+      <div className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap", alignItems: "flex-start" }}>
+        <h3>{d?.digestTitle ?? d?.aiTitle ?? sessionId}</h3>
+        <button className="btn" onClick={onClose} aria-label="Close">✕</button>
       </div>
       {err && <p className="muted">{err}</p>}
       {d && <>
-        <p className="muted" style={{ fontSize: 13 }}>{shortPath(d.projectPath)} · {fmtDate(d.startedAt)} → {fmtDate(d.endedAt)} · {d.messageCount} msgs
-          {d.outcome && <> · <span className={`badge ${d.outcome}`}>{d.outcome}</span></>}</p>
-        {d.digestStatus !== "done" && <p className="muted">No digest yet ({d.digestStatus}) — run <code>totalrecall digest-pending</code>.</p>}
-        {d.digestSummary && <p>{d.digestSummary}</p>}
+        <div className="row muted" style={{ fontSize: 13, margin: "8px 0 12px", gap: 12 }}>
+          <span>{shortPath(d.projectPath)}</span><span>{fmtDate(d.startedAt)}</span><span>{d.messageCount} messages</span>
+          {d.outcome && <span className={`badge ${d.outcome}`}>{d.outcome}</span>}</div>
+        {d.digestStatus !== "done" && <p className="muted">No summary yet ({d.digestStatus}). Run <code>totalrecall digest-pending</code>.</p>}
+        {d.digestSummary && <p className="summary">{d.digestSummary}</p>}
         {d.decisions.length > 0 && <><h4>Decisions</h4><ul>{d.decisions.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
         {d.topics.length > 0 && <div className="row">{d.topics.map(t => <button key={t} className="badge" onClick={() => onTopic(t)}>{t}</button>)}</div>}
         {d.filesEdited.length > 0 && <><h4>Files edited</h4><ul style={{ fontSize: 13 }}>{d.filesEdited.map(f => <li key={f}><code>{f}</code></li>)}</ul></>}
         {d.models.length > 0 && <p className="muted" style={{ fontSize: 12 }}>models: {d.models.join(", ")}</p>}
         {related.length > 0 && <><h4>Related</h4><ul>{related.map(r => <li key={r.sessionId}>
-          <a href="#" onClick={e => { e.preventDefault(); onNavigate(r.sessionId); }}>{r.title ?? r.sessionId}</a> <span className="muted">— {r.reason}</span></li>)}</ul></>}
+          <a href="#" onClick={e => { e.preventDefault(); onNavigate(r.sessionId); }}>{r.title ?? r.sessionId}</a> <span className="muted">({r.reason})</span></li>)}</ul></>}
         <h4>Search raw transcript</h4>
         <div className="row"><input className="input" placeholder="term to find in the transcript" value={q} onChange={e => setQ(e.target.value)} />
           <button className="btn" onClick={() => api.excerpt(sessionId, q).then(r => {
