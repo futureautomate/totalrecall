@@ -8,6 +8,8 @@ the digests in SQLite with full-text search — so any live Claude Code
 session, or you from the CLI, can ask "have I done this before?" without
 re-reading raw transcripts.
 
+![Searching past sessions in the totalrecall web UI, with a session's digest open](docs/images/sessions.jpg)
+
 **Using the app day to day: see [docs/GUIDE.md](docs/GUIDE.md)** —
 commands with examples, MCP usage from live sessions, maintenance, and
 troubleshooting.
@@ -128,6 +130,8 @@ pages:
   neighborhood, click a session to fan out the files it edited.
 - **Projects** — a table of every indexed project with a digest-coverage
   bar and top topics; clicking a project filters the Sessions page.
+
+![The graph page focused on one topic, showing the sessions that share it](docs/images/graph.jpg)
 
 The UI needs a build first: `npm run build` compiles the server and
 bundles the frontend into `dist/ui-static`.
