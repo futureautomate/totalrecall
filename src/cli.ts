@@ -142,7 +142,11 @@ program.command("install-hook")
     const path = await import("node:path");
     const { installHook } = await import("./hook.js");
     const settings = path.join(os.homedir(), ".claude", "settings.json");
-    const cliJs = path.resolve("dist", "cli.js");
+    const { fileURLToPath } = await import("node:url");
+    // Resolve from this file, not the cwd: works for `npm link`/global installs
+    // and for `tsx src/cli.ts` alike (src/ and dist/ are both one level below root).
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const cliJs = path.resolve(here, "..", "dist", "cli.js");
     const r = installHook(settings, cliJs);
     console.log(r.already ? "hook already installed" : `hook installed → ${settings}`);
     console.log("Run 'npm run build' after code changes; the hook runs dist/cli.js.");
