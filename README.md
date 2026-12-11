@@ -41,12 +41,45 @@ mode). Nothing else is written outside that directory, except the
 `digester-cwd` subfolder used as the working directory for `claude -p`
 calls (excluded from scanning, so the digester never indexes itself).
 
-## Setup
+## Quick start
+
+**You need:** Node.js 22.12 or newer, and [Claude Code](https://claude.com/claude-code)
+installed and logged in (totalrecall uses `claude -p` to write digests).
 
 ```
+git clone https://github.com/futureautomate/totalrecall.git
+cd totalrecall
 npm install
-npm run build      # compiles src/ -> dist/; the hook and bin run dist/cli.js
+npm run build      # compiles src/ -> dist/; the hook, MCP server and UI run dist/
+npm link           # optional: puts the `totalrecall` command on your PATH
 ```
+
+Without `npm link`, run `node dist/cli.js <command>` from the repo folder
+wherever this README says `totalrecall <command>`.
+
+Then, once:
+
+```
+totalrecall backfill          # index every past session (see the cost note below)
+totalrecall install-hook      # auto-index each new session when it ends
+claude mcp add totalrecall -s user -- node "<full-path-to-repo>/dist/cli.js" mcp
+```
+
+Start a **new** Claude Code session and ask something like *"have I solved
+this before?"* — Claude will call the totalrecall tools. `claude mcp list`
+should show `totalrecall` as connected. To browse visually, run
+`totalrecall ui`.
+
+> **Cost note:** digesting makes one Claude Haiku call per session, billed
+> to your own Claude Code plan or API key like any other `claude -p` run.
+> With hundreds of past sessions, `backfill` can take a while and use a
+> noticeable chunk of your usage. Try `totalrecall backfill --no-digest`
+> first (free, metadata only), then `totalrecall digest-pending` when
+> you're ready.
+
+> **Privacy:** the index lives only on your machine. The one thing that
+> leaves it is the condensed transcript sent to Claude for each digest —
+> the same service the session itself already ran on.
 
 During development you can run commands directly against the source with
 `npx tsx src/cli.ts <command>` instead of building first.
@@ -119,3 +152,10 @@ Core pipeline (parse → digest → store → search → MCP → hook) is built
 and tested (unit + integration tests via `vitest`, see `tests/`). The
 local web UI (`totalrecall ui`) is built. An optional Neo4j graph export
 is still planned.
+
+Developed and tested on Windows. Nothing in it is Windows-specific, but
+macOS and Linux haven't been verified yet — issues and PRs welcome.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

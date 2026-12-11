@@ -8,7 +8,8 @@ How to actually use the app day to day. (What it is and how it works internally:
 
 ## Running commands
 
-All commands run from the project folder (`D:\Projects\totalrecall`). Two equivalent forms:
+All commands run from the folder you cloned totalrecall into. Two equivalent forms
+(or, after `npm link`, just `totalrecall <command>` from anywhere):
 
 ```
 npx tsx src/cli.ts <command>     # runs TypeScript directly (dev)
@@ -30,7 +31,7 @@ Results show `[session-id] title — project`, date, outcome, and a snippet with
 decisions, topics, titles, and first prompts.
 
 `--project` is a forgiving filter: case-insensitive, and any substring of the
-stored project path works — a folder name like `pethbhar-webapp` is enough.
+stored project path works — a folder name like `my-webapp` is enough.
 Caveat: sessions record the path a project had *at the time* — if you moved a
 repo on disk, its old sessions are stored under the old path (they still match
 a folder-name fragment as long as the folder name didn't change).
@@ -93,7 +94,7 @@ The currently-active session is never indexed (2-minute activity window).
 | Sessions missing from search | `npx tsx src/cli.ts backfill` (skips everything unchanged; safe to re-run anytime) |
 | Fast metadata-only refresh | `npx tsx src/cli.ts backfill --no-digest` |
 | Retry failed/pending digests | `npx tsx src/cli.ts digest-pending` (add `--timeout 600` for slow/huge sessions) |
-| Index one specific session | `npx tsx src/cli.ts index --session "C:\Users\tejas\.claude\projects\<dir>\<id>.jsonl"` |
+| Index one specific session | `npx tsx src/cli.ts index --session "<home>/.claude/projects/<dir>/<id>.jsonl"` |
 | After editing src/ | `npm run build` (then hook/MCP pick up changes) |
 | Run tests | `npm test` |
 
@@ -117,7 +118,7 @@ The currently-active session is never indexed (2-minute activity window).
    live under the old path — filter by folder name, or drop the filter.
 
 **MCP tools missing in a Claude session**
-- `claude mcp list` must show totalrecall Connected. If not: `claude mcp add totalrecall -s user -- node "D:\Projects\totalrecall\dist\cli.js" mcp`
+- `claude mcp list` must show totalrecall Connected. If not: `claude mcp add totalrecall -s user -- node "<path-to-totalrecall>/dist/cli.js" mcp`
 - Sessions started *before* registration don't have the tools — start a new session.
 
 **Hook doesn't seem to index anything**

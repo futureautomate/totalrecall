@@ -18,7 +18,7 @@ export function buildMcpServer(store: SessionStore): McpServer {
       query: z.string().describe("keywords, e.g. 'jwt auth refresh'"),
       project: z.string().optional().describe(
         "project filter: case-insensitive substring of the stored project path " +
-        "(a folder name like 'pethbhar-webapp' works). Projects that moved on disk " +
+        "(a folder name like 'my-webapp' works). Projects that moved on disk " +
         "are stored under their OLD path — prefer omitting this filter and adding " +
         "a project word to the query, or check list_projects for stored paths."),
       limit: z.number().int().min(1).max(50).optional(),
